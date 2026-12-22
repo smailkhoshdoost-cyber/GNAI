@@ -1,0 +1,77 @@
+name: GNAI Android APK Build
+
+on:
+workflow_dispatch:
+push:
+branches:
+- main
+paths:
+- "lib/"
+- "android/"
+- "pubspec.yaml"
+- "pubspec.lock"
+- ".github/workflows/main.yml"
+
+permissions:
+contents: read
+
+concurrency:
+group: gnai-android-build-${{ github.ref }}
+cancel-in-progress: true
+
+jobs:
+build-apk:
+name: Build GNAI APK
+runs-on: ubuntu-latest
+timeout-minutes: 45
+
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v4
+
+  - name: Set up Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: "17"
+      cache: gradle
+
+  - name: Set up Flutter
+    uses: subosito/flutter-action@v2
+    with:
+      channel: stable
+      cache: true
+
+  - name: Check Flutter installation
+    run: flutter doctor -v
+
+  - name: Install dependencies
+    run: flutter pub get
+
+  - name: Analyze project
+    run: flutter analyze
+
+  - name: Run tests
+    run: |
+      if [ -d test ] && find test -type f -name '*_test.dart' | grep -q .; then
+        flutter test
+      else
+        echo "No Dart tests found; skipping."
+      fi
+
+  - name: Build release APK
+    run: flutter build apk --release
+
+  - name: Rename APK
+    run: |
+      mkdir -p dist
+      cp build/app/outputs/flutter-apk/app-release.apk \
+        dist/GNAI-release.apk
+
+  - name: Upload APK artifact
+    uses: actions/upload-artifact@v4
+    with:
+      name: GNAI-Android-APK
+      path: dist/GNAI-release.apk
+      if-no-files-found: error
+      retention-days: 30
